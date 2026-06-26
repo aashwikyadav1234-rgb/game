@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mini GTA: Total Action Edition</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', sans-serif; background-color: #000; user-select: none; }
+        #ui {
+            position: absolute; top: 20px; left: 20px; color: white;
+            background: rgba(0,0,0,0.85); padding: 15px; border-radius: 10px;
+            pointer-events: none; z-index: 10; border-left: 5px solid #f44336;
+        }
+        #stats-ui {
+            position: absolute; top: 20px; right: 20px; color: #4caf50; font-size: 24px;
+            font-weight: bold; background: rgba(0,0,0,0.85); padding: 10px 20px; border-radius: 10px; text-align: right; z-index: 10;
+        }
+        #controls { 
+            position: absolute; bottom: 20px; left: 20px; color: white; 
+            background: rgba(0,0,0,0.85); padding: 15px; border-radius: 10px; font-size: 13px; z-index: 10;
+        }
+        .wanted-star { color: #ffec3b; font-size: 26px; }
+        .danger { color: #ff5722; font-weight: bold; }
+        #crosshair {
+            position: absolute; top: 50%; left: 50%; width: 10px; height: 10px;
+            border: 2px solid red; border-radius: 50%; transform: translate(-50%, -50%);
+            pointer-events: none; z-index: 5; display: block;
+        }
+        #game-smartphone.active { transform: translateY(0); }
+        .phone-screen { padding: 14px; flex: 1; display: flex; flex-direction: column; }
+        .phone-header { font-size: 10px; color: #666a80; display: flex; justify-content: space-between; margin-bottom: 12px; font-weight: bold; }
+        .phone-title { color: white; font-size: 11px; font-weight: bold; margin-bottom: 15px; text-align: center; text-transform: uppercase; letter-spacing: 1px; }
+        .phone-btn {
+            background: #1c1e2e; color: white; border: 1px solid rgba(255,255,255,0.05);
+            padding: 10px; margin-bottom: 8px; border-radius: 8px; text-align: center;
+            font-size: 11px; font-weight: bold; cursor: pointer; transition: all 0.2s;
+        }
+        .hud-panel {
+            position: absolute; color: white;
+            background: rgba(10, 12, 22, 0.88);
+            backdrop-filter: blur(25px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px; padding: 16px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
+            z-index: 10; pointer-events: none;
+        }
+        .phone-btn:hover { background: var(--neon-blue); color: #000; box-shadow: 0 0 12px var(--neon-blue); }
+        
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="crosshair"></div>
+
+    <div id="ui">
+        <h2 style="margin:0; color: #f44336; font-size: 20px;">GTA: Police & Shooting</h2>
+        <div id="zone-display" style="font-weight:bold; color:#00e5ff; margin-top:5px;">Location: City Square</div>
+        <div id="status" style="margin-top:5px;">Status: <span style="color:#ffeb3b;">Walking</span></div>
+        <div id="wanted" style="margin-top:5px; font-weight: bold; color: #ffeb3b;">Wanted: Clean</div>
+        <div id="prompt" style="margin-top: 5px; font-size: 14px; color: #ffeb3b; min-height: 20px;"></div>
+    </div>
+    <div id="game-smartphone">
+        <div class="phone-screen">
+            <div class="phone-header"><span>JIO 5G</span><span>100%</span></div>
+            <div class="phone-title">📲 Cheat Codes Menu</div>
+            <div class="phone-btn" onclick="orderVehicle('thar')">Dial 5555: Scorpio Thar</div>
+            <div class="phone-btn" onclick="orderVehicle('bike')">Dial 9999: Bullet Stunt</div>
+            <div style="flex:1;"></div>
+            <div style="color: #44485d; font-size: 9px; text-align: center;">Press 'P' to minimize phone</div>
+        </div>
+    </div>
+
+    <div id="stats-ui">
+        <div id="cash-text">$0000050</div>
+        <div style="font-size: 14px; color: #ff3333; margin-top: 5px;">HP: <span id="hp-text">100</span></div>
+    </div>
+    <div id="controls-panel" class="hud-panel">
+        <span style="color: var(--neon-blue); font-weight: bold; text-transform: uppercase;">Action Binding Engine</span><br>
+        • <b style="color: #00f0ff;">Q KEY</b> — Change Gun / Equip Weapon Option<br>
+        • <b style="color: #ffaa00;">LEFT CLICK</b> — Shoot Gun Bullet (Equip Rifle first)<br>
+        • <b style="color: var(--neon-green);">E KEY</b> — Hijack / Get inside nearest Car or Bike<br>
+        • <b style="color: #ff0055;">SPACEBAR</b> — Deploy Grappling Hook Rope to climb<br>
+        • <b>W, A, S, D</b> — Drive/Walk Controls | <b>F KEY</b> — Exit Car
+    </div>
+
+    <div id="controls">
+        <b style="color: #f44336;">GANGSTER CONTROLS:</b><br>
+        • <b>W, A, S, D</b> - Move / Drive<br>
+        • <b style="color:#00e5ff;">Left Mouse Click</b> - FIRE GUN (Aim towards center)<br>
+        • <span style="color:#ffeb3b; font-weight: bold;">E</span> - Steal Car (Near Car)<br>
+        • <span class="danger">F</span> - Exit Car
+    </div>
+
+    <script>
+        // --- 1. Scene & Renderer Setup ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x5a8fdf); 
+        scene.fog = new THREE.FogExp2(0x5a8fdf, 0.007);
+
+        const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        // --- 2. Lights ---
+        scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+        const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+        sun.position.set(80, 150, 50);
+        scene.add(sun);
+
+        // --- 3. Ground & Roads ---
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.MeshStandardMaterial({ color: 0x2e4f1a }));
+        ground.rotation.x = -Math.PI / 2;
+        scene.add(ground);
+
+        const cityAsphalt = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({color: 0x222222}));
+        cityAsphalt.rotation.x = -Math.PI/2; cityAsphalt.position.set(50, 0.02, 50);
+        scene.add(cityAsphalt);
+
+        const collidableObjects = [];
+        const bullets = [];
+
+        // --- 4. Game States & Variables ---
+        let cash = 50;
+        let playerHP = 100;
+        let wantedStars = 0;
+        let inCar = false;
+        let currentCar = null;
+        let carDriveSpeed = 0;
+        let copSpawnCooldown = 0;
+
+        const cashUI = document.getElementById('cash-text');
+        const hpUI = document.getElementById('hp-text');
+        const wantedUI = document.getElementById('wanted');
+        const statusUI = document.getElementById('status');
+        const promptUI = document.getElementById('prompt');
+
+        // --- 5. Humanoid Character Generator ---
+        function createHumanoid(torsoColor, pantsColor = 0x111111) {
+            let group = new THREE.Group();
+            let head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshStandardMaterial({color: 0xffcd94})); head.position.y = 1.6;
+            let torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 0.3), new THREE.MeshStandardMaterial({color: torsoColor})); torso.position.y = 1.0;
+            let lLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.6), new THREE.MeshStandardMaterial({color: pantsColor})); lLeg.position.set(-0.16, 0.3, 0);
+            let rLeg = lLeg.clone(); rLeg.position.x = 0.16;
+            let lArm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.6), new THREE.MeshStandardMaterial({color: 0xffcd94})); lArm.position.set(-0.38, 1.0, 0);
+            let rArm = lArm.clone(); rArm.position.x = 0.38;
+
+            group.add(head, torso, lLeg, rLeg, lArm, rArm);
+            group.limbs = { lLeg, rLeg, lArm, rArm };
+            group.isDead = false;
+            return group;
+        }
+
+        // Create Main Player (with Gun in Right Hand)
+        const player = createHumanoid(0x0077ff, 0x222222);
+        player.position.set(10, 0, 10);
+        scene.add(player);
+
+        // Simple Red Gun Model Attached to Player's Right Arm
+        const gun = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.15, 0.5), new THREE.MeshStandardMaterial({color: 0xff0000}));
+        gun.position.set(0, -0.2, 0.2);
+        player.limbs.rArm.add(gun);
+        player.limbs.rArm.rotation.x = -Math.PI / 2.5; // Aim forward
+
+        // --- 6. Infrastructure (Police Station & Buildings) ---
+        // POLICE STATION (Black and Blue building)
+        const policeStation = new THREE.Group();
+        const psBase = new THREE.Mesh(new THREE.BoxGeometry(30, 18, 20), new THREE.MeshStandardMaterial({color: 0x2c3e50})); psBase.position.y = 9;
+        const psSign = new THREE.Mesh(new THREE.BoxGeometry(12, 3, 1), new THREE.MeshStandardMaterial({color: 0x002fbe})); psSign.position.set(0, 14, 10.1);
+        policeStation.add(psBase, psSign);
+        policeStation.position.set(-80, 0, -20); // Spawn far away corner
+        scene.add(policeStation);
+        collidableObjects.push(psBase);
+
+        // Regular City Buildings
+        for(let i=0; i<10; i++) {
+            let h = 20 + Math.random()*25;
+            let b = new THREE.Mesh(new THREE.BoxGeometry(15, h, 15), new THREE.MeshStandardMaterial({color: 0x888888}));
+            b.position.set(30 + Math.random()*100, h/2, 20 + Math.random()*100);
+            scene.add(b);
+            collidableObjects.push(b);
+        }
+
+        // --- 7. Pedestrians (Sadak Par Chalte Log) ---
+        const pedestrians = [];
+        for(let i=0; i<15; i++) {
+            let ped = createHumanoid(0xe74c3c, 0x333333); // Red shirt crowd
+            ped.position.set((Math.random()-0.5)*150 + 50, 0, (Math.random()-0.5)*150 + 50);
+            ped.speed = 0.05; ped.angle = Math.random()*Math.PI*2;
+            scene.add(ped);
+            pedestrians.push(ped);
+        }
+
+        // --- 8. Police & Traffic Cars System ---
+        const cars = [];
+        const copCars = [];
+
+        function createCar(x, z, carColor, isNPC = true, isCop = false) {
+            let car = new THREE.Group();
+            let body = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.7, 4.8), new THREE.MeshStandardMaterial({color: carColor})); body.position.y = 0.4;
+            let cabin = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.6, 2.2), new THREE.MeshStandardMaterial({color: 0x111111})); cabin.position.set(0, 1.05, -0.2);
+            car.add(body, cabin);
+
+            if(isCop) {
+                // Police Beacon/Siren Light bar
+                let siren = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.15, 0.3), new THREE.MeshStandardMaterial({color: 0xff0000}));
+                siren.position.set(0, 1.4, -0.2); car.add(siren);
+                car.sirenMesh = siren;
+            }
+
+            car.position.set(x, 0, z);
+            scene.add(car);
+            
+            let carObj = { mesh: car, isNPC: isNPC, isCop: isCop, speed: isNPC ? 0.12 : 0, boxMesh: body, shootCooldown: 0 };
+            cars.push(carObj);
+            if(isCop) copCars.push(carObj);
+        }
+        // Spawn Normal Civilian Cars
+        createCar(20, 60, 0xffeb3b); createCar(90, 110, 0x9c27b0);
+
+        // --- 9. Inputs Handling ---
+        const keys = {};
+        window.addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; });
+        window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+        // Left Click to Shoot
+        window.addEventListener('mousedown', (e) => {
+            if (e.button === 0 && !inCar && playerHP > 0) { // Only fire if alive and walking
+                shootBullet(player.position, player.rotation.y, false);
+            }
+        });
+
+        // Bullet Spawning Logic
+        function shootBullet(startPos, angle, isCopBullet = false) {
+            let b = new THREE.Mesh(new THREE.SphereGeometry(0.12), new THREE.MeshBasicMaterial({color: isCopBullet ? 0xff0000 : 0xffeb3b}));
+            b.position.copy(startPos);
+            b.position.y = 1.3; // Chest level firing
+            b.angle = angle;
+            b.isCopBullet = isCopBullet;
+            b.life = 60; // Despawn after 60 frames
+            scene.add(b);
+            bullets.push(b);
+        }
+
+        // Global Static Collision Check
+        function checkCollision(targetMesh, size = 1.0) {
+            let targetBox = new THREE.Box3().setFromCenterAndSize(targetMesh.position, new THREE.Vector3(size*2, 2, size*2));
+            for (let i = 0; i < collidableObjects.length; i++) {
+                if (targetBox.intersectsBox(new THREE.Box3().setFromObject(collidableObjects[i]))) return true;
+            }
+            return false;
+        }
+
+        // Trigger Busted/Wasted and Respawn at Police Station
+        function respawnAtPoliceStation() {
+            playerHP = 100;
+            wantedStars = 0;
+            cash = Math.max(0, cash - 50); // Fine deducted
+            cashUI.innerText = "$" + cash.toString().padStart(7, '0');
+            wantedUI.innerHTML = "Wanted: <span style='color:green;'>Clean</span>";
+            
+            // Delete existing cops from scene
+            copCars.forEach(c => scene.remove(c.mesh));
+            copCars.length = 0;
+            cars.filter(c => c.isCop).forEach(c => cars.splice(cars.indexOf(c), 1));
+
+            // Move player out of car safely if they were in one
+            inCar = false; player.visible = true; currentCar = null;
+
+            // Teleport outside police station front gate
+            player.position.set(-80, 0, 5); 
+            statusUI.innerHTML = "Status: <span style='color:red;'>Busted & Released</span>";
+        }
+
+        // --- 10. Core Animation Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (playerHP <= 0) {
+                respawnAtPoliceStation();
+                return;
+            }
+
+            hpUI.innerText = playerHP;
+            let currentPos = inCar ? currentCar.mesh.position : player.position;
+
+            // Wanted Stars Spawn Loop (Police Spawning algorithm)
+            if (wantedStars > 0) {
+                copSpawnCooldown--;
+                if (copSpawnCooldown <= 0 && copCars.length < wantedStars * 2) {
+                    // Spawn police cruiser nearby player
+                    let rx = currentPos.x + (Math.random() > 0.5 ? 40 : -40);
+                    let rz = currentPos.z + (Math.random() > 0.5 ? 40 : -40);
+                    createCar(rx, rz, 0x111111, true, true); // Black & White cop car
+                    copSpawnCooldown = 300; // Delay before next police dispatch
+                }
+            }
+
+            // Bullet Movement & Damage Registry Loop
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                let b = bullets[i];
+                b.position.x += Math.sin(b.angle) * 0.8;
+                b.position.z += Math.cos(b.angle) * 0.8;
+                b.life--;
+
+                // Hit Register Check
+                if (!b.isCopBullet) {
+                    // Player hit pedestrian check
+                    pedestrians.forEach(ped => {
+                        if (!ped.isDead && b.position.distanceTo(ped.position) < 1.5) {
+                            ped.isDead = true;
+                            ped.rotation.z = Math.PI / 2; // Fall down flat on floor (Dead animation)
+                            ped.position.y = 0.1;
+                            b.life = 0; // Destroy bullet
+                            cash += 20; cashUI.innerText = "$" + cash.toString().padStart(7, '0'); // Earn cash loot
+                            if (wantedStars === 0) { wantedStars = 1; wantedUI.innerHTML = "Wanted: <span class='wanted-star'>★</span>"; }
+                        }
+                    });
+                    // Player hit Cop Cars check
+                    copCars.forEach(cop => {
+                        if (b.position.distanceTo(cop.mesh.position) < 2.5) {
+                            scene.remove(cop.mesh);
+                            copCars.splice(copCars.indexOf(cop), 1);
+                            cars.splice(cars.indexOf(cop), 1);
+                            b.life = 0;
+                            cash += 50; cashUI.innerText = "$" + cash.toString().padStart(7, '0');
+                        }
+                    });
+                } else {
+                    // Cop hit Player Registry
+                    if (!inCar && b.position.distanceTo(player.position) < 1.5) {
+                        playerHP -= 10;
+                        b.life = 0;
+                    }
+                }
+
+                if (b.life <= 0) { scene.remove(b); bullets.splice(i, 1); }
+            }
+
+            // Move & Control Civilian/Police Traffic
+            cars.forEach(c => { 
+                if(c.isNPC) { 
+                    if (c.isCop) {
+                        // Flashing Siren Effect
+                        if(c.mesh.sirenMesh) c.mesh.sirenMesh.material.color.setHex(Date.now() % 200 < 100 ? 0xff0000 : 0x0000ff);
+                        
+                        // Aggressive Police Pathfinding targeting player
+                        let angleToPlayer = Math.atan2(currentPos.x - c.mesh.position.x, currentPos.z - c.mesh.position.z);
+                        c.mesh.rotation.y = angleToPlayer;
+                        c.mesh.translateZ(0.18); // Fast speed chase
+
+                        // Cop shooting logic if close to gangster
+                        c.shootCooldown--;
+                        if (c.mesh.position.distanceTo(currentPos) < 25 && c.shootCooldown <= 0) {
+                            shootBullet(c.mesh.position, c.mesh.rotation.y, true);
+                            c.shootCooldown = 45; // Shoot frequency buffer
+                        }
+                    } else {
+                        // Normal Traffic routine
+                        c.mesh.translateZ(c.speed); 
+                        if(c.mesh.position.length() > 400 || checkCollision(c.mesh, 1.5)) c.mesh.rotation.y += Math.PI / 2;
+                    }
+                } 
+            });
+
+            // Pedestrian Movement & Vehicular Homicide Registry
+            pedestrians.forEach(ped => {
+                if (!ped.isDead) {
+                    ped.translateZ(ped.speed);
+                    ped.limbs.lLeg.rotation.x = Math.sin(Date.now()*0.015)*0.5;
+                    ped.limbs.rLeg.rotation.x = -Math.sin(Date.now()*0.015)*0.5;
+                    if(Math.random() < 0.01) ped.rotation.y += (Math.random()-0.5);
+
+                    // Car Hit Pedestrian Check (Vehicular Hitbox)
+                    if (inCar && currentCar.mesh.position.distanceTo(ped.position) < 2.5 && Math.abs(carDriveSpeed) > 0.1) {
+                        ped.isDead = true;
+                        ped.rotation.z = Math.PI / 2; ped.position.y = 0.1; // Die instantly
+                        cash += 15; cashUI.innerText = "$" + cash.toString().padStart(7, '0');
+                        wantedStars = Math.min(3, wantedStars + 1); // Wanted level escalates!
+                        let starsStr = "★".repeat(wantedStars);
+                        wantedUI.innerHTML = `Wanted: <span class='wanted-star'>${starsStr}</span>`;
+                    }
+                }
+            });
+
+            // Hijack range trigger
+            let closestCar = null;
+            cars.forEach(c => { if(!c.isCop && player.position.distanceTo(c.mesh.position) < 5) closestCar = c; });
+
+            if(!inCar && closestCar) {
+                promptUI.innerText = "Press 'E' to STEAL Vehicle!";
+                if(keys['e']) {
+                    inCar = true; currentCar = closestCar; currentCar.isNPC = false; player.visible = false;
+                    statusUI.innerHTML = "Status: <span style='color:red; font-weight:bold;'>Driving</span>"; keys['e'] = false;
+                    if(wantedStars === 0) { wantedStars = 1; wantedUI.innerHTML = "Wanted: <span class='wanted-star'>★</span>"; }
+                }
+            } else if(!inCar) { promptUI.innerText = ""; }
+
+            // Exit vehicle execution
+            if(inCar && keys['f']) {
+                inCar = false; player.position.copy(currentCar.mesh.position); player.position.x += 3.5;
+                player.visible = true; currentCar.isNPC = true; currentCar.speed = 0.12; currentCar = null;
+                statusUI.innerHTML = "Status: <span class='highlight'>Walking</span>"; keys['f'] = false;
+            }
+
+            // Gangster Motion Execution Physics
+            if (!inCar) {
+                let oldX = player.position.x, oldZ = player.position.z;
+                if (keys['w']) { player.translateZ(0.24); player.limbs.lLeg.rotation.x = Math.sin(Date.now()*0.015)*0.6; player.limbs.rLeg.rotation.x = -Math.sin(Date.now()*0.015)*0.6; }
+                if (keys['s']) player.translateZ(-0.24);
+                if (keys['a']) player.rotation.y += 0.05;
+                if (keys['d']) player.rotation.y -= 0.05;
+
+                if (checkCollision(player, 0.5)) { player.position.x = oldX; player.position.z = oldZ; }
+                camera.position.set(player.position.x, player.position.y + 6, player.position.z - 11);
+                camera.lookAt(player.position);
+            } else {
+                let cm = currentCar.mesh;
+                let oldCarX = cm.position.x, oldCarZ = cm.position.z;
+
+                if (keys['w']) carDriveSpeed = Math.min(carDriveSpeed + 0.02, 0.8);
+                else if (keys['s']) carDriveSpeed = Math.max(carDriveSpeed - 0.01, -0.25);
+                else carDriveSpeed *= 0.95;
+
+                if (keys['a']) cm.rotation.y += 0.04;
+                if (keys['d']) cm.rotation.y -= 0.04;
+                cm.translateZ(carDriveSpeed);
+
+                if (checkCollision(cm, 1.5)) { cm.position.x = oldCarX; cm.position.z = oldCarZ; carDriveSpeed = -carDriveSpeed * 0.3; }
+                camera.position.set(cm.position.x, cm.position.y + 7, cm.position.z - 16);
+                camera.lookAt(cm.position);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
